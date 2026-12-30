@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.core.io.Resource;
+import reactor.core.publisher.Flux;
 
 import java.util.Map;
 
@@ -86,6 +87,21 @@ public class ChatService {
                     .outputTokens(usage.getCompletionTokens()).build();
 
 
+        } catch (Exception e) {
+            log.error(e.getMessage());
+            throw e;
+        }
+    }
+
+    public Flux<String> chatFlux(String query) {
+
+        try {
+            return groqChatClient
+                    .prompt()
+                    .system(s -> s.text(String.valueOf(resource)))
+                    .user(query)
+                    .stream()
+                    .content();
         } catch (Exception e) {
             log.error(e.getMessage());
             throw e;
