@@ -1,6 +1,5 @@
 package com.springAI.service;
 
-import com.openai.errors.InternalServerException;
 import com.openai.errors.OpenAIIoException;
 import com.openai.errors.OpenAIServiceException;
 import com.openai.errors.RateLimitException;
@@ -22,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @Slf4j
@@ -76,7 +76,7 @@ public class ChatService {
             assert chatResponse != null;
             Usage usage = chatResponse.getMetadata().getUsage();
             return ChatMetaData.builder()
-                    .reply(chatResponse.getResult().getOutput().getText())
+                    .reply(Objects.requireNonNull(chatResponse.getResult()).getOutput().getText())
                     .model(chatResponse.getMetadata().getModel())
                     .finishReason(chatResponse.getResult().getMetadata().getFinishReason())
                     .inputTokens(usage.getPromptTokens())
@@ -104,14 +104,14 @@ public class ChatService {
         }
     }
 
-    public ChatResponse getMessage(String query, String modelType) {
+    public String getMessage(String query, String modelType) {
         try {
-            return getGroqChatClient(modelType)
+            return Objects.requireNonNull(Objects.requireNonNull(getGroqChatClient(modelType)
                     .prompt()
                     .system(s -> s.text(String.valueOf(resource)))
                     .user(query)
                     .call()
-                    .chatResponse();
+                    .chatResponse()).getResult()).getOutput().getText();
         } catch (RateLimitException ex) {
             log.warn("LLM rate limit hit");
             throw new ResponseStatusException(
@@ -163,12 +163,12 @@ public class ChatService {
     private String ask(CustomerQuery query, Prompt systemPrompt, AIProvider aiProvider) {
         try {
             ChatClient chatClient = aiProvider == AIProvider.GROQ1 ? groqChatClient : groqChatClient2;
-            return chatClient
+            return Objects.requireNonNull(Objects.requireNonNull(chatClient
                     .prompt()
                     .system(systemPrompt.getContents())
                     .user(query.getComplaint())
                     .call()
-                    .chatResponse().getResult().getOutput().getText();
+                    .chatResponse()).getResult()).getOutput().getText();
         } catch (RateLimitException ex) {
             log.warn("LLM rate limit hit");
             throw new ResponseStatusException(

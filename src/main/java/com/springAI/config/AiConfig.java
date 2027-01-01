@@ -20,7 +20,7 @@ public class AiConfig {
                 .apiKey(apiKey)
                 .baseUrl("https://api.groq.com/openai/v1")
                 .model("openai/gpt-oss-120b")
-                .temperature(0.9)
+                .temperature(1.0)
                 .build();
         return OpenAiChatModel.builder().options(openAiChatOptions).build();
     }
