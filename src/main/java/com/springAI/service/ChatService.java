@@ -1,8 +1,10 @@
 package com.springAI.service;
 
+import com.openai.errors.InternalServerException;
 import com.openai.errors.OpenAIIoException;
 import com.openai.errors.OpenAIServiceException;
 import com.openai.errors.RateLimitException;
+import com.springAI.model.AIProvider;
 import com.springAI.model.ChatMetaData;
 import com.springAI.model.CustomerQuery;
 import lombok.extern.slf4j.Slf4j;
@@ -139,5 +141,55 @@ public class ChatService {
         if ("Primary".equalsIgnoreCase(modelType)) {
             return groqChatClient;
         } else return groqChatClient2;
+    }
+
+    public String chatDynamicModel(CustomerQuery query) {
+        SystemPromptTemplate systemPromptTemplate = new SystemPromptTemplate(resource);
+        Prompt systemPrompt = systemPromptTemplate.create(
+                Map.of("customerName", query.getCustomerName(),
+                        "tone", query.getTone()));
+        try {
+            return ask(query, systemPrompt, AIProvider.GROQ1);
+        } catch (ResponseStatusException ex) {
+            if (ex.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS || ex.getStatusCode() == HttpStatus.GATEWAY_TIMEOUT || ex.getStatusCode() == HttpStatus.INTERNAL_SERVER_ERROR) {
+                log.warn("Groq1 failed, using Groq2");
+                return ask(query, systemPrompt, AIProvider.GROQ2);
+            } else {
+                throw ex;
+            }
+        }
+    }
+
+    private String ask(CustomerQuery query, Prompt systemPrompt, AIProvider aiProvider) {
+        try {
+            ChatClient chatClient = aiProvider == AIProvider.GROQ1 ? groqChatClient : groqChatClient2;
+            return chatClient
+                    .prompt()
+                    .system(systemPrompt.getContents())
+                    .user(query.getComplaint())
+                    .call()
+                    .chatResponse().getResult().getOutput().getText();
+        } catch (RateLimitException ex) {
+            log.warn("LLM rate limit hit");
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many requests, please try again shortly", ex);
+
+        } catch (OpenAIServiceException ex) {
+            log.error("LLM call failed, status {}", ex.statusCode());
+
+            HttpStatus status = ex.statusCode() >= 500
+                    ? HttpStatus.SERVICE_UNAVAILABLE
+                    : HttpStatus.INTERNAL_SERVER_ERROR;
+
+            throw new ResponseStatusException(
+                    status, "AI service is temporarily unavailable", ex);
+
+        } catch (OpenAIIoException ex) {
+            log.error("LLM timeout or network problem");
+            throw new ResponseStatusException(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    "AI service took too long", ex);
+        }
     }
 }
