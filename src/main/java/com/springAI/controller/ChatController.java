@@ -3,7 +3,6 @@ package com.springAI.controller;
 import com.springAI.model.ChatMetaData;
 import com.springAI.model.CustomerQuery;
 import com.springAI.service.ChatService;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -34,4 +33,10 @@ public class ChatController {
     public Flux<String> chatStream(@RequestBody CustomerQuery customerQuery) {
         return chatService.chatFlux(customerQuery.getComplaint());
     }
+
+    @GetMapping("/support/reply/multimodel")
+    public ChatResponse multiModelChat(@RequestParam(name = "query") String customerQuery, @RequestParam(name = "modelType") String modelType) {
+        return chatService.getMessage(customerQuery, modelType);
+    }
+
 }

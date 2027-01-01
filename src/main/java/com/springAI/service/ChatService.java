@@ -1,5 +1,8 @@
 package com.springAI.service;
 
+import com.openai.errors.OpenAIIoException;
+import com.openai.errors.OpenAIServiceException;
+import com.openai.errors.RateLimitException;
 import com.springAI.model.ChatMetaData;
 import com.springAI.model.CustomerQuery;
 import lombok.extern.slf4j.Slf4j;
@@ -10,8 +13,10 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.SystemPromptTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.core.io.Resource;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
 import java.util.Map;
@@ -23,26 +28,14 @@ public class ChatService {
 
     ChatClient groqChatClient;
 
+    ChatClient groqChatClient2;
+
     @Value("classpath:/prompts/systemPrompt.st")
     private Resource resource;
 
-    ChatService(@Qualifier("groqChatClient") ChatClient groqChatClient) {
+    ChatService(@Qualifier("groqChatClient") ChatClient groqChatClient, @Qualifier("groqChatClient2") ChatClient groqChatClient2) {
         this.groqChatClient = groqChatClient;
-    }
-
-    public ChatResponse getMessage(String query) {
-
-        try {
-            return groqChatClient
-                    .prompt()
-                    .system(s -> s.text(String.valueOf(resource)))
-                    .user(query)
-                    .call()
-                    .chatResponse();
-        } catch (Exception e) {
-            log.error(e.getMessage());
-            throw e;
-        }
+        this.groqChatClient2 = groqChatClient2;
     }
 
     public ChatResponse chat(CustomerQuery query) {
@@ -78,6 +71,7 @@ public class ChatService {
                     .call()
                     .chatResponse();
 
+            assert chatResponse != null;
             Usage usage = chatResponse.getMetadata().getUsage();
             return ChatMetaData.builder()
                     .reply(chatResponse.getResult().getOutput().getText())
@@ -106,5 +100,44 @@ public class ChatService {
             log.error(e.getMessage());
             throw e;
         }
+    }
+
+    public ChatResponse getMessage(String query, String modelType) {
+        try {
+            return getGroqChatClient(modelType)
+                    .prompt()
+                    .system(s -> s.text(String.valueOf(resource)))
+                    .user(query)
+                    .call()
+                    .chatResponse();
+        } catch (RateLimitException ex) {
+            log.warn("LLM rate limit hit");
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many requests, please try again shortly", ex);
+
+        } catch (OpenAIServiceException ex) {
+            log.error("LLM call failed, status {}", ex.statusCode());
+
+            HttpStatus status = ex.statusCode() >= 500
+                    ? HttpStatus.SERVICE_UNAVAILABLE
+                    : HttpStatus.INTERNAL_SERVER_ERROR;
+
+            throw new ResponseStatusException(
+                    status, "AI service is temporarily unavailable", ex);
+
+        } catch (OpenAIIoException ex) {
+            log.error("LLM timeout or network problem");
+            throw new ResponseStatusException(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    "AI service took too long", ex);
+        }
+    }
+
+
+    private ChatClient getGroqChatClient(String modelType) {
+        if ("Primary".equalsIgnoreCase(modelType)) {
+            return groqChatClient;
+        } else return groqChatClient2;
     }
 }

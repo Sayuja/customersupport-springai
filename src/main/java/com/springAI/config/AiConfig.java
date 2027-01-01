@@ -25,7 +25,7 @@ public class AiConfig {
         return OpenAiChatModel.builder().options(openAiChatOptions).build();
     }
 
-/*    @Bean("groqChatModel2")
+    @Bean("groqChatModel2")
     public ChatModel groqChatModel2(@Value("${GROQ_API_KEY2}") String apiKey) {
 
         OpenAiChatOptions openAiChatOptions = OpenAiChatOptions
@@ -36,7 +36,7 @@ public class AiConfig {
                 .temperature(0.9)
                 .build();
         return OpenAiChatModel.builder().options(openAiChatOptions).build();
-    }*/
+    }
 
 
 
@@ -45,8 +45,8 @@ public class AiConfig {
         return ChatClient.builder(chatModel).build();
     }
 
-/*    @Bean("groqChatClient2")
+    @Bean("groqChatClient2")
     public ChatClient groqChatClient2(@Qualifier("groqChatModel2") ChatModel chatModel) {
         return ChatClient.builder(chatModel).build();
-    }*/
+    }
 }
